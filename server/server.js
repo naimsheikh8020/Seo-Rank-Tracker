@@ -1,45 +1,67 @@
+
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import "dotenv/config";
-import connectDB from "./config/db.js";
 import mongoose from "mongoose";
+import helmet from "helmet";
+
+import connectDB from "./config/db.js";
+import authRouter from "./routes/auth.route.js";
+import globalErrorHandler from "./middleware/error.middleware.js";
 
 const app = express();
-const port = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+// Middleware
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allowedHeaders: ["Content-Type", "X-CSRF-Token"],
+  })
+);
 app.use(express.json());
-
+app.use(cookieParser());
+app.use(helmet());
+// Health check
 app.get("/", (req, res) => {
-  res.send("Server is running");
+  res.status(200).json({
+    success: true,
+    message: "Server is running",
+  });
 });
 
+// Authentication routes
+app.use("/api/auth", authRouter);
 
+// Global error handler
+app.use(globalErrorHandler);
+
+// Start server
 const startServer = async () => {
   try {
-    // STEP 1: Connect to MongoDB
     console.log("Connecting to MongoDB...");
 
     await connectDB();
 
     console.log("MongoDB connection successful!");
 
-    // STEP 2: Start the Express HTTP server
-    const server = app.listen(port, () => {
-      console.log(`Server running on PORT ${port}`);
+    const server = app.listen(PORT, () => {
+      console.log(`Server running on PORT ${PORT}`);
     });
 
-    // STEP 3: Listen for server errors
+    // HTTP server errors
     server.on("error", (error) => {
       console.error("HTTP Server Error:", error);
       process.exit(1);
     });
 
-    // STEP 4: Create a graceful shutdown function
+    // Graceful shutdown
     const shutdown = async (signal) => {
       console.log(`Received ${signal}. Shutting down...`);
 
-      // Force shutdown if graceful shutdown takes too long
       const forceExit = setTimeout(() => {
         console.error("Shutdown timed out. Forcing exit...");
         process.exit(1);
@@ -47,7 +69,6 @@ const startServer = async () => {
 
       forceExit.unref();
 
-      // Stop accepting new HTTP requests
       server.close(async (error) => {
         try {
           if (error) {
@@ -56,15 +77,12 @@ const startServer = async () => {
 
           console.log("HTTP server closed.");
 
-          // Close MongoDB connection
           await mongoose.connection.close();
 
           console.log("MongoDB connection closed.");
 
-          // Cancel the fallback shutdown timer
           clearTimeout(forceExit);
 
-          // Exit successfully
           process.exit(0);
         } catch (error) {
           console.error("Shutdown failed:", error);
@@ -73,21 +91,15 @@ const startServer = async () => {
       });
     };
 
-    // STEP 5: Listen for termination signals
-    process.on("SIGTERM", () => {
-      shutdown("SIGTERM");
-    });
-
-    process.on("SIGINT", () => {
-      shutdown("SIGINT");
-    });
+    // Termination signals
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
+    process.on("SIGINT", () => shutdown("SIGINT"));
 
   } catch (error) {
-    // STEP 6: Handle startup errors
     console.error("Server startup failed:", error);
     process.exit(1);
   }
 };
 
-// STEP 7: Execute the function
+// Initialize application
 startServer();
