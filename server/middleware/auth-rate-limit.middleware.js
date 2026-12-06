@@ -11,4 +11,4 @@ const authRateLimit = rateLimit({
   },
 });
 
-export default authRateLimit;
+export default authRateLimit;  
