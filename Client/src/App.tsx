@@ -11,6 +11,7 @@ import RankTracker from "./pages/RankTracker";
 import RankDetail from "./pages/RankDetail";
 import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar/Navbar";
+import GuestRoute from "./components/GuestRoute";
 import useAuth from "./hooks/auth/use-auth";
 export default function App() {
     const location = useLocation();
@@ -24,8 +25,10 @@ export default function App() {
             {!hideNavbar && <Navbar />}
             <Routes>
                 <Route path="/" element={<Home />} />
-                <Route path="/login" element={<Login state="login" />} />
-                <Route path="/register" element={<Login state="register" />} />
+                <Route element={<GuestRoute />}>
+                    <Route path="/login" element={<Login state="login" />} />
+                    <Route path="/register" element={<Login state="register" />} />
+                </Route>
                 <Route element={<ProtectedRoute />}>
                     <Route path="/dashboard" element={<Dashboard />} />
                     <Route path="/analyze" element={<Analyze />} />
