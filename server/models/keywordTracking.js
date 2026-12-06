@@ -10,12 +10,10 @@ const rankEntrySchema = new mongoose.Schema(
     position: {
       type: Number,
       default: null,
-      min: 1,
     },
     page: {
       type: Number,
       default: null,
-      min: 1,
     },
     title: {
       type: String,
@@ -34,7 +32,6 @@ const competitorSchema = new mongoose.Schema(
     position: {
       type: Number,
       required: true,
-      min: 1,
     },
     url: {
       type: String,
@@ -90,20 +87,17 @@ const keywordTrackingSchema = new mongoose.Schema(
 
     currentPosition: {
       type: Number,
-      default: null,
-      min: 1,
+      default: null,      
     },
 
     currentPage: {
       type: Number,
       default: null,
-      min: 1,
     },
 
     bestPosition: {
       type: Number,
       default: null,
-      min: 1,
     },
 
     positionChange: {
