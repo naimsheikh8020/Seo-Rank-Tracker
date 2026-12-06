@@ -4,26 +4,18 @@ import { addKeywordService } from "../../services/rank-tracker/add-keyword.servi
 
 export const addKeyWord = async (req, res) => {
   try {
-    const { tracking, result, isNew } = await addKeywordService(
+    const { tracking, isNew } = await addKeywordService(
       req.userId,
       req.body
     );
 
-    const message = !result.success
-      ? isNew
-        ? "Keyword added, but initial ranking check failed"
-        : "Existing tracking re-checked, but the ranking check failed"
-      : isNew
-        ? "Keyword tracking added successfully"
-        : "Existing tracking re-checked successfully";
-
     return res.status(isNew ? 201 : 200).json({
       success: true,
-      message,
+      message: isNew
+        ? "Keyword tracking added; initial ranking check started"
+        : "Existing keyword tracking re-check started",
       data: tracking,
-      rankingCheck: result.success
-        ? { success: true }
-        : { success: false, message: result.message },
+      rankingCheck: { status: "checking" },
     });
   } catch (error) {
     console.error("Error in addKeyWord:", error);

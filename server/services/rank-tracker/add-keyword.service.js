@@ -4,7 +4,11 @@ import KeywordTracking from "../../models/keywordTracking.js";
 import { keywordTracking } from "./keyword-tracking.service.js";
 import { normalizeKeyword } from "./serp-extraction.js";
 
-export async function addKeywordService(userId, input) {
+export async function addKeywordService(
+  userId,
+  input,
+  runKeywordCheck = keywordTracking
+) {
   const { keyword, url } = input;
 
   if (typeof url !== "string" || !url.trim()) {
@@ -69,15 +73,13 @@ export async function addKeywordService(userId, input) {
     await tracking.save();
   }
 
-  let result;
-  try {
-    result = await keywordTracking(tracking);
-  } catch (error) {
-    result = {
-      success: false,
-      message: error?.message || "Ranking check failed",
-    };
-  }
+  const responseTracking = tracking.toObject();
 
-  return { tracking, result, isNew };
+  void Promise.resolve()
+    .then(() => runKeywordCheck(tracking))
+    .catch((error) => {
+      console.error("Background initial ranking check failed:", error);
+    });
+
+  return { tracking: responseTracking, isNew };
 }

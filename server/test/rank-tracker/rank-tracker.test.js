@@ -524,3 +524,4 @@ test("persists failed state and propagates ranking errors without a retry", asyn
   assert.equal(tracking.status, "failed");
   assert.equal(tracking.saveCalls, 1);
 });
+
