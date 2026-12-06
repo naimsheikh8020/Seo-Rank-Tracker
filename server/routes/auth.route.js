@@ -22,6 +22,8 @@ import validate from "../middleware/validate.middleware.js";
 import verifyOrigin from "../middleware/verify-origin.middleware.js";
 import { doubleCsrfProtection } from "../middleware/csrf.middleware.js";
 import authRateLimit from "../middleware/auth-rate-limit.middleware.js";
+import authMiddleware from "../middleware/auth.middleware.js";
+import meController from "../controllers/auth/me.controller.js";
 
 const router = express.Router();
 
@@ -85,5 +87,8 @@ router.post(
   validate(resetPasswordSchema),
   resetPasswordController
 );
+
+router.get("/me", authMiddleware, meController);
+
 
 export default router;
