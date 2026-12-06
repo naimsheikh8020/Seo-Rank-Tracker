@@ -1,19 +1,25 @@
 
+import "dotenv/config";
+
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import "dotenv/config";
-import mongoose from "mongoose";
 import helmet from "helmet";
+import mongoose from "mongoose";
 
 import connectDB from "./config/db.js";
 import authRouter from "./routes/auth.route.js";
+
+import csrfSessionMiddleware from "./middleware/csrf-session.middleware.js";
 import globalErrorHandler from "./middleware/error.middleware.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Middleware
+// Security headers
+app.use(helmet());
+
+// CORS
 app.use(
   cors({
     origin: process.env.FRONTEND_URL,
@@ -22,9 +28,14 @@ app.use(
     allowedHeaders: ["Content-Type", "X-CSRF-Token"],
   })
 );
+
+// Body parsing
 app.use(express.json());
 app.use(cookieParser());
-app.use(helmet());
+
+// CSRF session cookie
+app.use(csrfSessionMiddleware);
+
 // Health check
 app.get("/", (req, res) => {
   res.status(200).json({
@@ -36,7 +47,7 @@ app.get("/", (req, res) => {
 // Authentication routes
 app.use("/api/auth", authRouter);
 
-// Global error handler
+// Global error handler (must remain last)
 app.use(globalErrorHandler);
 
 // Start server
@@ -49,17 +60,16 @@ const startServer = async () => {
     console.log("MongoDB connection successful!");
 
     const server = app.listen(PORT, () => {
-      console.log(`Server running on PORT ${PORT}`);
+      console.log(`Server running on port ${PORT}`);
     });
 
-    // HTTP server errors
-    server.on("error", (error) => {
-      console.error("HTTP Server Error:", error);
-      process.exit(1);
-    });
+    let isShuttingDown = false;
 
-    // Graceful shutdown
     const shutdown = async (signal) => {
+      if (isShuttingDown) return;
+
+      isShuttingDown = true;
+
       console.log(`Received ${signal}. Shutting down...`);
 
       const forceExit = setTimeout(() => {
@@ -71,9 +81,7 @@ const startServer = async () => {
 
       server.close(async (error) => {
         try {
-          if (error) {
-            throw error;
-          }
+          if (error) throw error;
 
           console.log("HTTP server closed.");
 
@@ -91,15 +99,17 @@ const startServer = async () => {
       });
     };
 
-    // Termination signals
     process.on("SIGTERM", () => shutdown("SIGTERM"));
     process.on("SIGINT", () => shutdown("SIGINT"));
 
+    server.on("error", (error) => {
+      console.error("HTTP Server Error:", error);
+      process.exit(1);
+    });
   } catch (error) {
     console.error("Server startup failed:", error);
     process.exit(1);
   }
 };
 
-// Initialize application
 startServer();

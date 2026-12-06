@@ -1,26 +1,29 @@
+
 import logoutService from "../../services/auth/logout.service.js";
 
 const logoutController = async (req, res, next) => {
   try {
-    await logoutService(req.cookies.refreshToken);
+    await logoutService(req.cookies?.refreshToken);
 
-    res.clearCookie("accessToken", {
+    const cookieOptions = {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
+    };
+
+    res.clearCookie("accessToken", {
+      ...cookieOptions,
       path: "/",
     });
 
     res.clearCookie("refreshToken", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      ...cookieOptions,
       path: "/api/auth",
     });
 
     return res.status(200).json({
       success: true,
-      message: "Logout successful",
+      message: "Logged out successfully",
     });
   } catch (error) {
     next(error);
