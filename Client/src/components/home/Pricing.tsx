@@ -3,7 +3,7 @@ import { CheckCircle } from "lucide-react";
 
 export default function Pricing() {
     return (
-        <section className="relative md:min-h-screen flex flex-col justify-center items-center max-lg:py-24">
+        <section id="pricing" className="relative md:min-h-screen flex flex-col justify-center items-center max-lg:py-24">
             <div className="bg-dot-pattern absolute inset-0 -z-1 opacity-10"></div>
             <div className="max-w-5xl w-full mx-auto px-4 ">
                 <div className="text-center mb-14">

@@ -3,7 +3,7 @@ import { homeHowItWorksData } from "../../assets/assets";
 
 export default function HowItWorks() {
     return (
-        <section className="relative max-w-5xl md:min-h-[80vh] mx-auto px-4 py-24 overflow-hidden">
+        <section id="how-it-works" className="relative max-w-5xl md:min-h-[80vh] mx-auto px-4 py-24 overflow-hidden">
             <div className="text-center mb-16 animate-slide-up">
                 <h2 className="text-3xl sm:text-4xl font-semibold mb-6 text-foreground">
                     How It <span className="gradient-text">Works</span>

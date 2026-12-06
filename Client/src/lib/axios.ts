@@ -1,0 +1,143 @@
+
+import axios, {
+  AxiosHeaders,
+  type InternalAxiosRequestConfig,
+} from "axios";
+
+import useAuthStore from "../stores/auth.store";
+import queryClient from "./query-client";
+
+const API_URL = import.meta.env.VITE_API_URL;
+
+const api = axios.create({
+  baseURL: API_URL,
+  withCredentials: true,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+// Separate instance: avoids the main response interceptor.
+const authApi = axios.create({
+  baseURL: API_URL,
+  withCredentials: true,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+let csrfToken: string | null = null;
+let csrfPromise: Promise<string> | null = null;
+let refreshPromise: Promise<void> | null = null;
+
+const unsafeMethods = ["post", "put", "patch", "delete"];
+
+const excludedRefreshPaths = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/csrf-token",
+];
+
+const getCsrfToken = async (): Promise<string> => {
+  if (csrfToken) return csrfToken;
+
+  if (!csrfPromise) {
+    csrfPromise = authApi
+      .get("/auth/csrf-token")
+      .then((response) => {
+        csrfToken = response.data.csrfToken;
+
+        if (!csrfToken) {
+          throw new Error("CSRF token was not returned by the server");
+        }
+
+        return csrfToken;
+      })
+      .finally(() => {
+        csrfPromise = null;
+      });
+  }
+
+  return csrfPromise;
+};
+
+const refreshAccessToken = async (): Promise<void> => {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const token = await getCsrfToken();
+
+      await authApi.post(
+        "/auth/refresh",
+        {},
+        {
+          headers: {
+            "X-CSRF-Token": token,
+          },
+        }
+      );
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+
+  return refreshPromise;
+};
+
+// Attach CSRF token to every unsafe request.
+api.interceptors.request.use(async (config) => {
+  if (unsafeMethods.includes(config.method?.toLowerCase() ?? "")) {
+    const token = await getCsrfToken();
+
+    config.headers = AxiosHeaders.from(config.headers);
+    config.headers.set("X-CSRF-Token", token);
+  }
+
+  return config;
+});
+
+// Refresh access token after an expired-token response.
+api.interceptors.response.use(
+  (response) => response,
+
+  async (error) => {
+    const originalRequest = error.config as
+      | (InternalAxiosRequestConfig & { _retry?: boolean })
+      | undefined;
+
+    if (!originalRequest || error.response?.status !== 401) {
+      return Promise.reject(error);
+    }
+
+    const requestUrl = originalRequest.url ?? "";
+
+    const isAuthEndpoint = excludedRefreshPaths.some((path) =>
+      requestUrl.includes(path)
+    );
+
+    if (isAuthEndpoint || originalRequest._retry) {
+      return Promise.reject(error);
+    }
+
+    originalRequest._retry = true;
+
+    try {
+      await refreshAccessToken();
+
+      // Retry the original request with the new access cookie.
+      return api(originalRequest);
+    } catch (refreshError) {
+      csrfToken = null;
+
+      useAuthStore.getState().clearUser();
+      queryClient.clear();
+
+      return Promise.reject(refreshError);
+    }
+  }
+);
+
+export default api;
