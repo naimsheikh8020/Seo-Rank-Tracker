@@ -12,6 +12,24 @@ const refreshController = async (req, res, next) => {
       message: "Token refreshed successfully",
     });
   } catch (error) {
+    if (error?.statusCode === 401) {
+      const cookieOptions = {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      };
+
+      res.clearCookie("accessToken", {
+        ...cookieOptions,
+        path: "/",
+      });
+
+      res.clearCookie("refreshToken", {
+        ...cookieOptions,
+        path: "/api/auth",
+      });
+    }
+
     next(error);
   }
 };

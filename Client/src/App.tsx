@@ -11,10 +11,12 @@ import RankTracker from "./pages/RankTracker";
 import RankDetail from "./pages/RankDetail";
 import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar/Navbar";
+import useAuth from "./hooks/auth/use-auth";
 export default function App() {
     const location = useLocation();
 
     const hideNavbar = ["/login", "/register"].includes(location.pathname);
+    useAuth();
 
     return (
         <>

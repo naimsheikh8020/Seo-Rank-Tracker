@@ -16,6 +16,7 @@ export const getCurrentUserApi = async () => {
   return response.data;
 };
 
+
 // Login
 export const loginApi = async (data: LoginInput) => {
   const response = await api.post<AuthResponse>("/auth/login", data);

@@ -39,6 +39,8 @@ import { generateCsrfToken } from "../../middleware/csrf.middleware.js";
 const csrfController = (req, res) => {
   const csrfToken = generateCsrfToken(req, res);
 
+  res.set("Cache-Control", "no-store");
+
   return res.status(200).json({
     success: true,
     csrfToken,

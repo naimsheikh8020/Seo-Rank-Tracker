@@ -47,7 +47,9 @@ const getCsrfToken = async (): Promise<string> => {
 
   if (!csrfPromise) {
     csrfPromise = authApi
-      .get("/auth/csrf-token")
+      .get("/auth/csrf-token", {
+        params: { _: Date.now() },
+      })
       .then((response) => {
         csrfToken = response.data.csrfToken;
 
@@ -113,6 +115,7 @@ api.interceptors.response.use(
     }
 
     const requestUrl = originalRequest.url ?? "";
+    const isCurrentUserRequest = /\/auth\/me(?:\?|$)/.test(requestUrl);
 
     const isAuthEndpoint = excludedRefreshPaths.some((path) =>
       requestUrl.includes(path)
@@ -133,7 +136,11 @@ api.interceptors.response.use(
       csrfToken = null;
 
       useAuthStore.getState().clearUser();
-      queryClient.clear();
+
+      // Guest initialization should not clear unrelated application queries.
+      if (!isCurrentUserRequest) {
+        queryClient.clear();
+      }
 
       return Promise.reject(refreshError);
     }
