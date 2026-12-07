@@ -11,6 +11,7 @@ import connectDB from "./config/db.js";
 import authRouter from "./routes/auth.route.js";
 import rankRoutes from "./routes/rank.route.js";
 import analysisRoutes from "./routes/analysis.routes.js";
+import dashboardRoutes from "./routes/dashboard.routes.js";
 
 
 import csrfSessionMiddleware from "./middleware/csrf-session.middleware.js";
@@ -51,6 +52,7 @@ app.get("/", (req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api/rank", rankRoutes);
 app.use("/api/analysis", analysisRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 // Global error handler (must remain last)
 app.use(globalErrorHandler);
