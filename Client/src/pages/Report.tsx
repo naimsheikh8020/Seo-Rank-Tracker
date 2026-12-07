@@ -1,9 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import ScoreGauge from "../components/ScoreGauge";
 import IssueCard from "../components/IssueCard";
-import { ArrowLeft, Globe, Clock, FileText, Image, Link2, Heading, Tag, AlertCircle, ExternalLink, Type, Search } from "lucide-react";
-import { dummyWebsiteAnalysis } from "../assets/assets";
+import {
+    ArrowLeft, Globe, Clock, FileText, Image, Link2, Heading, Tag,
+    AlertCircle, ExternalLink, Type, Search,
+} from "lucide-react";
+import { useGetAnalysis } from "../hooks/analysis/useGetAnalysis";
 
 interface AnalysisData {
     _id: string;
@@ -33,41 +36,22 @@ interface AnalysisData {
         charset: string;
     };
     headings: {
-        h1: number;
-        h2: number;
-        h3: number;
-        h4: number;
-        h5: number;
-        h6: number;
+        h1: number; h2: number; h3: number; h4: number; h5: number; h6: number;
         h1Texts: string[];
     };
-    links: {
-        internal: number;
-        external: number;
-        total: number;
-    };
-    images: {
-        total: number;
-        missingAlt: number;
-        withAlt: number;
-    };
+    links: { internal: number; external: number; total: number };
+    images: { total: number; missingAlt: number; withAlt: number };
     keywords: { word: string; count: number; density: number }[];
     issues: { severity: string; category: string; message: string; recommendation: string }[];
 }
 
 export default function Report() {
-    const { id } = useParams();
-    const [analysis, setAnalysis] = useState<AnalysisData | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error] = useState("");
+    const { id } = useParams<{ id: string }>();
+    const { data, isLoading, isError, error } = useGetAnalysis(id!);
     const [activeTab, setActiveTab] = useState("overview");
 
-    const fetchAnalysis = async () => {
-        setTimeout(() => {
-            setAnalysis(dummyWebsiteAnalysis);
-            setLoading(false);
-        }, 1500);
-    };
+    // API returns { success, analysis } — unwrap it
+    const analysis = data?.analysis as AnalysisData | undefined;
 
     const getScoreClass = (s: number) => {
         if (s >= 80) return "score-good";
@@ -88,29 +72,38 @@ export default function Report() {
         { id: "issues", label: "Issues" },
     ];
 
-    useEffect(() => {
-        (async () => await fetchAnalysis())();
-    }, [id]);
-
-    if (loading) {
+    // Loading OR still processing on the backend
+    if (isLoading || !analysis || analysis.status === "pending" || analysis.status === "processing") {
         return (
             <div className="min-h-screen bg-background flex items-center justify-center">
                 <div className="text-center">
                     <div className="size-7 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                    <p className="text-muted-foreground text-sm">Loading report...</p>
+                    <p className="text-muted-foreground text-sm">
+                        {analysis?.status === "processing" ? "Analyzing your website..." : "Loading report..."}
+                    </p>
+                    {analysis?.status === "processing" && (
+                        <p className="text-xs text-muted-foreground/70 mt-1">This can take up to a minute.</p>
+                    )}
                 </div>
             </div>
         );
     }
 
-    if (error || !analysis) {
+    // Network / server error
+    if (isError || !analysis) {
         return (
             <div className="min-h-screen bg-background flex items-center justify-center">
                 <div className="text-center bg-card border border-border rounded-2xl p-10">
                     <AlertCircle size={48} className="mx-auto text-danger mb-4" />
                     <h2 className="text-xl font-bold text-foreground mb-2">Report Not Found</h2>
-                    <p className="text-muted-foreground text-sm mb-6">{error || "This analysis doesn't exist."}</p>
-                    <Link to="/dashboard" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block" style={{ color: "var(--background)" }}>
+                    <p className="text-muted-foreground text-sm mb-6">
+                        {(error as Error)?.message || "This analysis doesn't exist."}
+                    </p>
+                    <Link
+                        to="/dashboard"
+                        className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block"
+                        style={{ color: "var(--background)" }}
+                    >
                         Back to Dashboard
                     </Link>
                 </div>
@@ -124,8 +117,14 @@ export default function Report() {
                 <div className="text-center bg-card border border-border rounded-2xl p-10">
                     <AlertCircle size={48} className="mx-auto text-danger mb-4" />
                     <h2 className="text-xl font-bold text-foreground mb-2">Analysis Failed</h2>
-                    <p className="text-muted-foreground text-sm mb-6">The AI model might be down. Please try again later.</p>
-                    <Link to="/analyze" className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block" style={{ color: "var(--background)" }}>
+                    <p className="text-muted-foreground text-sm mb-6">
+                        The AI model might be down. Please try again later.
+                    </p>
+                    <Link
+                        to="/analyze"
+                        className="bg-primary px-5 py-2.5 rounded-xl text-sm font-semibold text-primary-foreground inline-block"
+                        style={{ color: "var(--background)" }}
+                    >
                         Try Again
                     </Link>
                 </div>
@@ -142,20 +141,34 @@ export default function Report() {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
                 {/* Back + Header */}
                 <div className="mb-8">
-                    <Link to="/dashboard" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4 transition-colors">
+                    <Link
+                        to="/dashboard"
+                        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4 transition-colors"
+                    >
                         <ArrowLeft size={16} />
                         Back to Dashboard
                     </Link>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                         <div className="flex-1 min-w-0">
-                            <h1 className="text-2xl font-medium text-foreground truncate">{new URL(analysis.url).hostname}</h1>
+                            <h1 className="text-2xl font-medium text-foreground truncate">
+                                {(() => {
+                                    try { return new URL(analysis.url).hostname; }
+                                    catch { return analysis.url; }
+                                })()}
+                            </h1>
                             <div className="flex items-center gap-3 mt-1">
-                                <a href={analysis.url} target="_blank" rel="noopener noreferrer" className="text-sm text-muted-foreground hover:text-primary truncate flex items-center gap-1 transition-colors">
+                                <a
+                                    href={analysis.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-sm text-muted-foreground hover:text-primary truncate flex items-center gap-1 transition-colors"
+                                >
                                     {analysis.url}
                                     <ExternalLink size={12} />
                                 </a>
                                 <span className="text-xs text-muted-foreground">
-                                    {new Date(analysis.createdAt).toLocaleDateString()} at {new Date(analysis.createdAt).toLocaleTimeString()}
+                                    {new Date(analysis.createdAt).toLocaleDateString()} at{" "}
+                                    {new Date(analysis.createdAt).toLocaleTimeString()}
                                 </span>
                             </div>
                         </div>
@@ -163,7 +176,10 @@ export default function Report() {
                 </div>
 
                 {/* Score Hero */}
-                <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 mb-6" style={{ animationDelay: "100ms" }}>
+                <div
+                    className="bg-card border border-border rounded-2xl p-6 sm:p-8 mb-6"
+                    style={{ animationDelay: "100ms" }}
+                >
                     <div className="flex flex-col md:flex-row items-center gap-8">
                         {/* Overall Score */}
                         <ScoreGauge score={analysis.overallScore} size={160} strokeWidth={12} label="Overall Score" />
@@ -212,11 +228,19 @@ export default function Report() {
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${activeTab === tab.id ? "bg-primary text-primary-foreground" : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
+                            className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
+                                activeTab === tab.id
+                                    ? "bg-primary text-primary-foreground"
+                                    : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                            }`}
                             style={activeTab === tab.id ? { color: "var(--background)" } : {}}
                         >
                             {tab.label}
-                            {tab.id === "issues" && analysis.issues.length > 0 && <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-danger/20 text-danger">{analysis.issues.length}</span>}
+                            {tab.id === "issues" && analysis.issues.length > 0 && (
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-danger/20 text-danger">
+                                    {analysis.issues.length}
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>
@@ -252,7 +276,10 @@ export default function Report() {
                                             <IssueCard key={i} issue={issue} />
                                         ))}
                                         {analysis.issues.length > 3 && (
-                                            <button onClick={() => setActiveTab("issues")} className="w-full text-center text-sm text-primary hover:underline py-2">
+                                            <button
+                                                onClick={() => setActiveTab("issues")}
+                                                className="w-full text-center text-sm text-primary hover:underline py-2"
+                                            >
                                                 View all {analysis.issues.length} issues →
                                             </button>
                                         )}
@@ -298,7 +325,9 @@ export default function Report() {
                                             <p className="text-xs text-gray-500">With Alt</p>
                                         </div>
                                         <div className="glass rounded-xl p-4 text-center">
-                                            <p className={`text-2xl font-bold ${analysis.images.missingAlt > 0 ? "text-danger" : "text-success"}`}>{analysis.images.missingAlt}</p>
+                                            <p className={`text-2xl font-bold ${analysis.images.missingAlt > 0 ? "text-danger" : "text-success"}`}>
+                                                {analysis.images.missingAlt}
+                                            </p>
                                             <p className="text-xs text-gray-500">Missing Alt</p>
                                         </div>
                                     </div>
@@ -314,14 +343,34 @@ export default function Report() {
                                 <div className="space-y-2">
                                     {["h1", "h2", "h3", "h4", "h5", "h6"].map((tag) => {
                                         const count = analysis.headings[tag as keyof typeof analysis.headings] as number;
-                                        const maxBar = Math.max(analysis.headings.h1, analysis.headings.h2, analysis.headings.h3, analysis.headings.h4, analysis.headings.h5, analysis.headings.h6, 1);
+                                        const maxBar = Math.max(
+                                            analysis.headings.h1,
+                                            analysis.headings.h2,
+                                            analysis.headings.h3,
+                                            analysis.headings.h4,
+                                            analysis.headings.h5,
+                                            analysis.headings.h6,
+                                            1
+                                        );
                                         return (
                                             <div key={tag} className="flex items-center gap-3">
                                                 <span className="text-xs font-mono text-gray-400 w-6 uppercase">{tag}</span>
                                                 <div className="flex-1 h-6 rounded-lg bg-white/5 overflow-hidden">
-                                                    <div className="h-full rounded-lg gradient-bg transition-all" style={{ width: `${(count / maxBar) * 100}%`, minWidth: count > 0 ? "20px" : "0" }} />
+                                                    <div
+                                                        className="h-full rounded-lg gradient-bg transition-all"
+                                                        style={{
+                                                            width: `${(count / maxBar) * 100}%`,
+                                                            minWidth: count > 0 ? "20px" : "0",
+                                                        }}
+                                                    />
                                                 </div>
-                                                <span className={`text-sm font-bold w-6 text-right ${tag === "h1" && count !== 1 ? "text-danger" : ""}`}>{count}</span>
+                                                <span
+                                                    className={`text-sm font-bold w-6 text-right ${
+                                                        tag === "h1" && count !== 1 ? "text-danger" : ""
+                                                    }`}
+                                                >
+                                                    {count}
+                                                </span>
                                             </div>
                                         );
                                     })}
@@ -352,7 +401,10 @@ export default function Report() {
                                                 <span className="flex-1 text-sm font-medium">{kw.word}</span>
                                                 <span className="text-xs text-gray-400">{kw.count}×</span>
                                                 <div className="w-16 h-1.5 rounded-full bg-white/5 overflow-hidden">
-                                                    <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(kw.density * 10, 100)}%` }} />
+                                                    <div
+                                                        className="h-full rounded-full bg-accent"
+                                                        style={{ width: `${Math.min(kw.density * 10, 100)}%` }}
+                                                    />
                                                 </div>
                                                 <span className="text-xs text-gray-500 w-12 text-right">{kw.density}%</span>
                                             </div>
@@ -388,11 +440,21 @@ export default function Report() {
                                         <div className="flex items-center justify-between mb-1">
                                             <span className="text-sm font-medium text-foreground">{meta.label}</span>
                                             <div className="flex items-center gap-2">
-                                                {meta.len !== undefined && <span className="text-xs text-muted-foreground">{meta.len} chars</span>}
-                                                {meta.value ? <span className="w-2 h-2 rounded-full bg-success" /> : <span className="w-2 h-2 rounded-full bg-danger" />}
+                                                {meta.len !== undefined && (
+                                                    <span className="text-xs text-muted-foreground">{meta.len} chars</span>
+                                                )}
+                                                {meta.value ? (
+                                                    <span className="w-2 h-2 rounded-full bg-success" />
+                                                ) : (
+                                                    <span className="w-2 h-2 rounded-full bg-danger" />
+                                                )}
                                             </div>
                                         </div>
-                                        {meta.value ? <p className="text-sm text-muted-foreground break-all">{meta.value}</p> : <p className="text-sm text-danger/60 italic">Missing</p>}
+                                        {meta.value ? (
+                                            <p className="text-sm text-muted-foreground break-all">{meta.value}</p>
+                                        ) : (
+                                            <p className="text-sm text-danger/60 italic">Missing</p>
+                                        )}
                                         {meta.ideal && <p className="text-[10px] text-gray-600 mt-1">Ideal: {meta.ideal}</p>}
                                     </div>
                                 ))}
@@ -415,7 +477,17 @@ export default function Report() {
                                     </div>
                                     <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
                                         <span className="text-sm text-muted-foreground">Load Time</span>
-                                        <span className={`font-bold ${analysis.loadTime < 3000 ? "score-good" : analysis.loadTime < 5000 ? "score-medium" : "score-poor"}`}>{(analysis.loadTime / 1000).toFixed(2)}s</span>
+                                        <span
+                                            className={`font-bold ${
+                                                analysis.loadTime < 3000
+                                                    ? "score-good"
+                                                    : analysis.loadTime < 5000
+                                                    ? "score-medium"
+                                                    : "score-poor"
+                                            }`}
+                                        >
+                                            {(analysis.loadTime / 1000).toFixed(2)}s
+                                        </span>
                                     </div>
                                     <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
                                         <span className="text-sm text-muted-foreground">Total Links</span>
@@ -427,7 +499,14 @@ export default function Report() {
                                     </div>
                                     <div className="flex justify-between items-center p-3 bg-muted/50 border border-border rounded-xl">
                                         <span className="text-sm text-muted-foreground">Total Headings</span>
-                                        <span className="font-bold text-foreground">{analysis.headings.h1 + analysis.headings.h2 + analysis.headings.h3 + analysis.headings.h4 + analysis.headings.h5 + analysis.headings.h6}</span>
+                                        <span className="font-bold text-foreground">
+                                            {analysis.headings.h1 +
+                                                analysis.headings.h2 +
+                                                analysis.headings.h3 +
+                                                analysis.headings.h4 +
+                                                analysis.headings.h5 +
+                                                analysis.headings.h6}
+                                        </span>
                                     </div>
                                 </div>
                             </div>
@@ -438,12 +517,28 @@ export default function Report() {
                                     {["h1", "h2", "h3", "h4", "h5", "h6"].map((tag, i) => {
                                         const count = analysis.headings[tag as keyof typeof analysis.headings] as number;
                                         return (
-                                            <div key={tag} className="flex items-center gap-3 p-2.5 bg-muted/30 border border-border rounded-lg" style={{ paddingLeft: `${i * 12 + 12}px` }}>
-                                                <span className="text-xs font-mono font-bold text-primary uppercase">&lt;{tag}&gt;</span>
+                                            <div
+                                                key={tag}
+                                                className="flex items-center gap-3 p-2.5 bg-muted/30 border border-border rounded-lg"
+                                                style={{ paddingLeft: `${i * 12 + 12}px` }}
+                                            >
+                                                <span className="text-xs font-mono font-bold text-primary uppercase">
+                                                    &lt;{tag}&gt;
+                                                </span>
                                                 <span className="text-sm text-muted-foreground flex-1">
                                                     {count} {count === 1 ? "tag" : "tags"}
                                                 </span>
-                                                {tag === "h1" && <span className={`text-xs px-2 py-0.5 rounded-full ${count === 1 ? "score-bg-good text-success" : "score-bg-poor text-danger"}`}>{count === 1 ? "✓ Good" : count === 0 ? "✗ Missing" : "✗ Multiple"}</span>}
+                                                {tag === "h1" && (
+                                                    <span
+                                                        className={`text-xs px-2 py-0.5 rounded-full ${
+                                                            count === 1
+                                                                ? "score-bg-good text-success"
+                                                                : "score-bg-poor text-danger"
+                                                        }`}
+                                                    >
+                                                        {count === 1 ? "✓ Good" : count === 0 ? "✗ Missing" : "✗ Multiple"}
+                                                    </span>
+                                                )}
                                             </div>
                                         );
                                     })}
@@ -459,9 +554,15 @@ export default function Report() {
                                     {/* Issue filters */}
                                     <div className="flex items-center gap-3 mb-4 flex-wrap">
                                         <span className="text-sm text-muted-foreground">Filter:</span>
-                                        <span className="severity-critical px-2.5 py-1 rounded-full text-xs font-semibold">{criticalCount} Critical</span>
-                                        <span className="severity-warning px-2.5 py-1 rounded-full text-xs font-semibold">{warningCount} Warnings</span>
-                                        <span className="severity-info px-2.5 py-1 rounded-full text-xs font-semibold">{infoCount} Info</span>
+                                        <span className="severity-critical px-2.5 py-1 rounded-full text-xs font-semibold">
+                                            {criticalCount} Critical
+                                        </span>
+                                        <span className="severity-warning px-2.5 py-1 rounded-full text-xs font-semibold">
+                                            {warningCount} Warnings
+                                        </span>
+                                        <span className="severity-info px-2.5 py-1 rounded-full text-xs font-semibold">
+                                            {infoCount} Info
+                                        </span>
                                     </div>
                                     <div className="space-y-3">
                                         {analysis.issues.map((issue, i) => (
@@ -475,7 +576,9 @@ export default function Report() {
                                         <AlertCircle size={32} className="text-success" />
                                     </div>
                                     <h3 className="text-lg font-semibold text-foreground mb-2">No Issues Found!</h3>
-                                    <p className="text-sm text-muted-foreground">Your website is following SEO best practices.</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Your website is following SEO best practices.
+                                    </p>
                                 </div>
                             )}
                         </div>
