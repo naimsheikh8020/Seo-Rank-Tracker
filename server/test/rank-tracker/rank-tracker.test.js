@@ -220,14 +220,16 @@ test("resolves /url destinations and opaque /goto tokens without guessing", asyn
   const resolved = await resolveGoogleResultUrl(
     "https://www.google.com/goto?url=CAESopaque-token",
     {
-      async get(url, options) {
-        redirectRequests.push({ url, options });
-        return {
-          status: () => 302,
-          headers: () => ({
-            location: "https://blog.example.com/article",
-          }),
-        };
+      requestContext: {
+        async get(url, options) {
+          redirectRequests.push({ url, options });
+          return {
+            status: () => 302,
+            headers: () => ({
+              location: "https://blog.example.com/article",
+            }),
+          };
+        },
       },
     }
   );
@@ -237,21 +239,69 @@ test("resolves /url destinations and opaque /goto tokens without guessing", asyn
     domain: "blog.example.com",
   });
   assert.equal(redirectRequests.length, 1);
-  assert.equal(redirectRequests[0].options.maxRedirects, 0);
+  assert.equal(redirectRequests[0].options.maxRedirects, 10);
 
   const unresolved = await resolveGoogleResultUrl(
     "https://www.google.com/goto?url=CAESopaque-token",
     {
-      async get() {
-        return {
-          status: () => 200,
-          headers: () => ({}),
-        };
+      requestContext: {
+        async get() {
+          return {
+            status: () => 200,
+            headers: () => ({}),
+          };
+        },
       },
     }
   );
 
   assert.equal(unresolved, null);
+});
+
+test("resolves encoded and nested Google result destinations", async () => {
+  const encoded = await resolveGoogleResultUrl(
+    "https://www.google.com/url?url=https%253A%252F%252Fwww.applegadgetsbd.com%252Fmobile",
+    null
+  );
+  const nested = await resolveGoogleResultUrl(
+    "https://www.google.com/url?url=https%3A%2F%2Fwww.google.com%2Furl%3Fq%3Dhttps%253A%252F%252Fapplegadgetsbd.com%252F",
+    null
+  );
+
+  assert.deepEqual(encoded, {
+    url: "https://applegadgetsbd.com/mobile",
+    domain: "applegadgetsbd.com",
+  });
+  assert.deepEqual(nested, {
+    url: "https://applegadgetsbd.com/",
+    domain: "applegadgetsbd.com",
+  });
+});
+
+test("resolves a Google redirect from the final HTTP response URL", async () => {
+  let requestOptions;
+  const destination = await resolveGoogleResultUrl(
+    "https://www.google.com/goto?url=opaque-token",
+    {
+      requestContext: {
+        async get(_url, options) {
+          requestOptions = options;
+          return {
+            url: () => "https://www.applegadgetsbd.com/phones",
+            status: () => 200,
+            headers: () => ({}),
+            async dispose() {},
+          };
+        },
+      },
+    }
+  );
+
+  assert.deepEqual(destination, {
+    url: "https://applegadgetsbd.com/phones",
+    domain: "applegadgetsbd.com",
+  });
+  assert.equal(requestOptions.maxRedirects, 10);
 });
 
 test("normalizes target domains and matches only exact domains or subdomains", () => {

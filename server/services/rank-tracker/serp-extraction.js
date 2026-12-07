@@ -63,6 +63,65 @@ function normalizeExternalUrl(input) {
   };
 }
 
+function resolveEmbeddedDestination(value, baseUrl, depth = 0) {
+  let candidate = value.trim();
+
+  for (let attempt = 0; attempt < 3 && candidate; attempt++) {
+    let parsed;
+
+    try {
+      if (/^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(candidate)) {
+        parsed = new URL(candidate, baseUrl);
+      } else if (
+        /^(?:[a-z\d-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s]*)?$/i.test(
+          candidate
+        )
+      ) {
+        parsed = new URL(`https://${candidate}`);
+      }
+    } catch {
+      parsed = null;
+    }
+
+    if (parsed) {
+      if (!isGoogleHostname(parsed.hostname)) {
+        return normalizeExternalUrl(parsed.href);
+      }
+
+      const path = parsed.pathname.replace(/\/+$/, "");
+      if (depth < 2 && ["/url", "/goto"].includes(path)) {
+        for (const parameter of [
+          "q",
+          "url",
+          "adurl",
+          "dest",
+          "redirect",
+          "continue",
+        ]) {
+          for (const nestedValue of parsed.searchParams.getAll(parameter)) {
+            const destination = resolveEmbeddedDestination(
+              nestedValue,
+              parsed,
+              depth + 1
+            );
+            if (destination) return destination;
+          }
+        }
+      }
+    }
+
+    try {
+      const decoded = decodeURIComponent(candidate);
+      if (decoded === candidate) break;
+      candidate = decoded.trim();
+    } catch {
+      break;
+    }
+  }
+
+  return null;
+}
+
 /* ------------------------------------------------------------------ *
  * Domain helpers
  * ------------------------------------------------------------------ */
@@ -222,10 +281,8 @@ export function extractGoogleSerpPage(documentRef) {
  * URL resolution: /url?q= via HTTP, /goto via throwaway tab
  * ------------------------------------------------------------------ */
 
-export async function resolveGoogleResultUrl(
-  rawHref,
-  { requestContext, context } = {}
-) {
+export async function resolveGoogleResultUrl(rawHref, options = {}) {
+  const { requestContext, context } = options || {};
   let currentUrl;
 
   try {
@@ -242,28 +299,35 @@ export async function resolveGoogleResultUrl(
     return null;
   }
 
-  const embedded =
-    currentUrl.searchParams.get("q") || currentUrl.searchParams.get("url");
-
-  if (embedded && /^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(embedded)) {
-    try {
-      const parsed = new URL(embedded, currentUrl);
-      if (!isGoogleHostname(parsed.hostname)) {
-        const normalized = normalizeExternalUrl(parsed.href);
-        if (normalized) return normalized;
-      }
-    } catch {
-      /* fall through */
+  for (const parameter of [
+    "q",
+    "url",
+    "adurl",
+    "dest",
+    "redirect",
+    "continue",
+  ]) {
+    for (const embedded of currentUrl.searchParams.getAll(parameter)) {
+      const destination = resolveEmbeddedDestination(embedded, currentUrl);
+      if (destination) return destination;
     }
   }
 
   if (requestContext) {
+    let response;
     try {
-      const response = await requestContext.get(currentUrl.href, {
-        maxRedirects: 0,
-        timeout: 5_000,
+      response = await requestContext.get(currentUrl.href, {
+        maxRedirects: 10,
+        timeout: 10_000,
         failOnStatusCode: false,
       });
+
+      const responseUrl =
+        typeof response.url === "function" ? response.url() : null;
+      if (responseUrl) {
+        const destination = normalizeExternalUrl(responseUrl);
+        if (destination) return destination;
+      }
 
       const location = response.headers()["location"];
       const status = response.status();
@@ -277,6 +341,10 @@ export async function resolveGoogleResultUrl(
       }
     } catch {
       /* fall through */
+    } finally {
+      if (response && typeof response.dispose === "function") {
+        await response.dispose().catch(() => {});
+      }
     }
   }
 
