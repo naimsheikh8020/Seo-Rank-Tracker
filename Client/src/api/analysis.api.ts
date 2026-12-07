@@ -4,7 +4,7 @@ import api from "../lib/axios";
 import type {
   StartAnalysisResponse,
   AnalysisResponse,
-  AnalysesResponse,
+  // AnalysesResponse,
 } from "../types/analysis.types";
 
 // Start SEO analysis
@@ -27,10 +27,11 @@ export const getAnalysisApi = async (id: string) => {
 };
 
 // Get all analyses
-export const getAnalysesApi = async () => {
-  const response = await api.get<AnalysesResponse>("/analysis");
-
-  return response.data;
+export const getAnalysesApi = async (page: number = 1) => {
+    const { data } = await api.get("/analysis", {
+        params: { page },
+    });
+    return data;
 };
 
 // Delete analysis by ID
