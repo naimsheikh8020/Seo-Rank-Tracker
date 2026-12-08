@@ -16,6 +16,7 @@ import dashboardRoutes from "./routes/dashboard.routes.js";
 
 import csrfSessionMiddleware from "./middleware/csrf-session.middleware.js";
 import globalErrorHandler from "./middleware/error.middleware.js";
+import { startRankTrackingCron } from "./cron/rank-tracking.cron.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -65,6 +66,8 @@ const startServer = async () => {
     await connectDB();
 
     console.log("MongoDB connection successful!");
+      // ✅ Start the rank tracking cron AFTER DB is connected
+    startRankTrackingCron();
 
     const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
