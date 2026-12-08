@@ -1,4 +1,5 @@
 import type { AnalysisData } from "../../types/analysis.types";
+import CrawledPages from "./CrawledPages";
 
 type HeadingLevel = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
 
@@ -6,7 +7,8 @@ type HeadingLevel = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
 export default function ContentTab({
     analysis,
 }: {
-    analysis: Pick<AnalysisData, "wordCount" | "pageSize" | "loadTime" | "links" | "images" | "headings">;
+    analysis: Pick<AnalysisData, "wordCount" | "pageSize" | "loadTime" | "links" | "images" | "headings"> &
+        Partial<Pick<AnalysisData, "pages">>;
 }) {
     const headingLevels: HeadingLevel[] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
@@ -92,6 +94,7 @@ export default function ContentTab({
                     })}
                 </div>
             </div>
+            <CrawledPages pages={analysis.pages ?? []} />
         </div>
     );
 }

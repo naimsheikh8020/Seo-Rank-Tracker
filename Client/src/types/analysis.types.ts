@@ -18,6 +18,18 @@ export interface AnalysisKeyword {
   density: number;
 }
 
+export interface AnalysisPage {
+  url: string;
+  success: boolean;
+  statusCode: number | null;
+  errorMessage: string | null;
+  title: string;
+  description: string;
+  loadTime: number | null;
+  pageSize: number | null;
+  wordCount: number | null;
+}
+
 export interface Analysis {
   _id: string;
   userId: string;
@@ -58,7 +70,7 @@ export interface Analysis {
   links: {
     internal: number;
     external: number;
-    broken: number;
+    broken: number | null;
     total: number;
   };
 
@@ -70,6 +82,7 @@ export interface Analysis {
 
   keywords: AnalysisKeyword[];
   issues: AnalysisIssue[];
+  pages?: AnalysisPage[];
 
   loadTime: number;
   pageSize: number;
@@ -153,6 +166,7 @@ export interface AnalysisData {
     message: string;
     recommendation: string;
   }[];
+  pages?: AnalysisPage[];
 }
 
 export interface StartAnalysisResponse {

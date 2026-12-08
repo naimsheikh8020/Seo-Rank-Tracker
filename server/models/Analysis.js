@@ -261,6 +261,21 @@ const keywordSchema = new Schema(
   { _id: false }
 );
 
+const crawledPageSchema = new Schema(
+  {
+    url: { type: String, required: true, trim: true },
+    success: { type: Boolean, required: true },
+    statusCode: { type: Number, default: null },
+    errorMessage: { type: String, default: null },
+    title: { type: String, default: "" },
+    description: { type: String, default: "" },
+    loadTime: { type: Number, default: null, min: 0 },
+    pageSize: { type: Number, default: null, min: 0 },
+    wordCount: { type: Number, default: null, min: 0 },
+  },
+  { _id: false }
+);
+
 // Analysis Schema
 const analysisSchema = new Schema(
   {
@@ -327,6 +342,15 @@ const analysisSchema = new Schema(
       total: { type: Number, default: 0, min: 0 },
       missingAlt: { type: Number, default: 0, min: 0 },
       withAlt: { type: Number, default: 0, min: 0 },
+    },
+
+    pages: {
+      type: [crawledPageSchema],
+      default: [],
+      validate: {
+        validator: (value) => value.length <= 100,
+        message: "Maximum 100 crawled pages allowed per analysis.",
+      },
     },
 
     keywords: {

@@ -1,7 +1,7 @@
 
 import Analysis from "../../models/Analysis.js";
 import { analyzeSeoData } from "./geminiService.js";
-import { scrapeUrl } from "./scraperService.js";
+import { assertPublicUrl, scrapeUrl } from "./scraperService.js";
 
 // Normalize URL
 const normalizeUrl = (url) => {
@@ -65,6 +65,17 @@ const processAnalysis = async (analysisId) => {
     analysis.headings = scrapedData.headings ?? {};
     analysis.links = scrapedData.links ?? {};
     analysis.images = scrapedData.images ?? {};
+    analysis.pages = scrapedData.pages.map((page) => ({
+      url: page.url,
+      success: page.success,
+      statusCode: page.statusCode,
+      errorMessage: page.errorMessage ?? null,
+      title: page.metaData?.title ?? "",
+      description: page.metaData?.description ?? "",
+      loadTime: page.loadTime ?? null,
+      pageSize: page.pageSize ?? null,
+      wordCount: page.wordCount ?? null,
+    }));
 
     analysis.keywords = (aiData.keywords ?? []).slice(0, 50);
     analysis.issues = aiData.issues ?? [];
@@ -106,8 +117,9 @@ export const analyzeUrlService = async (userId, url) => {
 
   try {
     normalizedUrl = normalizeUrl(url);
+    await assertPublicUrl(normalizedUrl);
   } catch {
-    const error = new Error("Invalid URL format");
+    const error = new Error("Invalid or publicly inaccessible URL");
     error.statusCode = 400;
     throw error;
   }
