@@ -1,4 +1,3 @@
-
 export type AnalysisStatus =
   | "pending"
   | "processing"
@@ -10,6 +9,7 @@ export interface AnalysisIssue {
   category: string;
   message: string;
   recommendation: string;
+  affectedPages?: string[];
 }
 
 export interface AnalysisKeyword {
@@ -28,6 +28,12 @@ export interface AnalysisPage {
   loadTime: number | null;
   pageSize: number | null;
   wordCount: number | null;
+}
+
+export interface PriorityAction {
+  action: string;
+  estimatedScoreGain: number;
+  affectedPages: string[];
 }
 
 export interface Analysis {
@@ -82,6 +88,7 @@ export interface Analysis {
 
   keywords: AnalysisKeyword[];
   issues: AnalysisIssue[];
+  priorityActions?: PriorityAction[];
   pages?: AnalysisPage[];
 
   loadTime: number;
@@ -96,17 +103,17 @@ export interface Analysis {
 }
 
 export interface AnalysisItem {
-    _id: string;
-    url: string;
-    overallScore: number;
-    status: string;
-    createdAt: string;
-    categories: {
-        seo: number;
-        performance: number;
-        accessibility: number;
-        bestPractices: number;
-    };
+  _id: string;
+  url: string;
+  overallScore: number;
+  status: string;
+  createdAt: string;
+  categories: {
+    seo: number;
+    performance: number;
+    accessibility: number;
+    bestPractices: number;
+  };
 }
 
 export interface AnalysisData {
@@ -148,6 +155,7 @@ export interface AnalysisData {
   links: {
     internal: number;
     external: number;
+    broken: number | null;
     total: number;
   };
   images: {
@@ -165,7 +173,9 @@ export interface AnalysisData {
     category: string;
     message: string;
     recommendation: string;
+    affectedPages?: string[];
   }[];
+  priorityActions?: PriorityAction[];
   pages?: AnalysisPage[];
 }
 

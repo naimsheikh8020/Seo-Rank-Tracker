@@ -1,4 +1,3 @@
-
 import Analysis from "../../models/Analysis.js";
 import { analyzeSeoData } from "./geminiService.js";
 import { assertPublicUrl, scrapeUrl } from "./scraperService.js";
@@ -65,7 +64,7 @@ const processAnalysis = async (analysisId) => {
     analysis.headings = scrapedData.headings ?? {};
     analysis.links = scrapedData.links ?? {};
     analysis.images = scrapedData.images ?? {};
-    analysis.pages = scrapedData.pages.map((page) => ({
+    analysis.pages = (scrapedData.pages ?? []).map((page) => ({
       url: page.url,
       success: page.success,
       statusCode: page.statusCode,
@@ -79,6 +78,7 @@ const processAnalysis = async (analysisId) => {
 
     analysis.keywords = (aiData.keywords ?? []).slice(0, 50);
     analysis.issues = aiData.issues ?? [];
+    analysis.priorityActions = aiData.priorityActions ?? [];   // ← NEW
 
     analysis.loadTime = scrapedData.loadTime ?? 0;
     analysis.pageSize = scrapedData.pageSize ?? 0;

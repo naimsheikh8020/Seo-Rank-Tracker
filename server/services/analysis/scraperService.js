@@ -434,14 +434,42 @@ async function scrapePage(page, url, allowedHosts, required) {
   try {
     await assertPublicUrl(url);
     const startTime = Date.now();
-    const response = await page.goto(url, {
-      waitUntil: "domcontentloaded",
-      timeout: NAVIGATION_TIMEOUT_MS,
-    });
-    if (!response) throw new Error("Website navigation returned no response");
-    const loadTime = Date.now() - startTime;
 
+    // 1. Navigate and wait for network to settle
+    let response;
+    try {
+      response = await page.goto(url, {
+        waitUntil: "domcontentloaded",
+        timeout: NAVIGATION_TIMEOUT_MS,
+      });
+    } catch (navError) {
+      // Some pages navigate-then-redirect; retry once on the final URL
+      const finalUrl = page.url();
+      if (finalUrl && finalUrl !== url && !finalUrl.startsWith("about:")) {
+        response = await page.goto(finalUrl, {
+          waitUntil: "domcontentloaded",
+          timeout: NAVIGATION_TIMEOUT_MS,
+        });
+      } else {
+        throw navError;
+      }
+    }
+
+    if (!response) throw new Error("Website navigation returned no response");
+
+    // 2. Wait for any client-side redirect to settle
+    await page
+      .waitForLoadState("networkidle", { timeout: 8000 })
+      .catch(() => {
+        // networkidle timeout is fine — proceed with what we have
+      });
+
+    // 3. Give JS frameworks a brief moment to hydrate
+    await page.waitForTimeout(500);
+
+    const loadTime = Date.now() - startTime;
     const statusCode = response.status();
+
     if (statusCode >= 400) {
       const error = new Error(`Website returned HTTP ${statusCode}`);
       error.statusCode = statusCode;
@@ -453,8 +481,35 @@ async function scrapePage(page, url, allowedHosts, required) {
       throw new Error("The URL did not return an HTML page");
     }
 
-    await page.waitForTimeout(500);
-    const extracted = await extractPageData(page, allowedHosts);
+    // 4. Extract data with retry on "execution context destroyed"
+    let extracted;
+    let attempts = 0;
+    const maxAttempts = 3;
+
+    while (attempts < maxAttempts) {
+      try {
+        // Re-check the URL is stable before evaluating
+        await page.waitForLoadState("domcontentloaded", { timeout: 5000 }).catch(() => {});
+        extracted = await extractPageData(page, allowedHosts);
+        break;
+      } catch (extractError) {
+        const msg = extractError?.message ?? "";
+        const isContextError =
+          msg.includes("Execution context was destroyed") ||
+          msg.includes("Target closed") ||
+          msg.includes("Frame was detached") ||
+          msg.includes("Cannot find context");
+
+        if (!isContextError || attempts === maxAttempts - 1) {
+          throw extractError;
+        }
+
+        attempts++;
+        console.warn(`[SCRAPER] Context destroyed, retry ${attempts}/${maxAttempts - 1} for ${url}`);
+        await page.waitForTimeout(1000);
+      }
+    }
+
     const finalUrl = normalizeCrawlUrl(page.url(), url, allowedHosts);
     if (!finalUrl) throw new Error("Page redirected outside the allowed website host");
 

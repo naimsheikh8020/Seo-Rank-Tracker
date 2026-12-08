@@ -265,7 +265,7 @@ export default function Analyze() {
             </div>
 
             <p className="text-center text-xs text-muted-foreground mt-8">
-              This may take 15-30 seconds depending on the website.
+              This may take 2-5 minute depending on the website.
             </p>
           </div>
         )}
