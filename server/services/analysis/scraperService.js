@@ -294,15 +294,155 @@ async function extractPageData(page, allowedHosts) {
   }, [...allowedHosts]);
 }
 
+// async function scrapeOnce(url, hostname, allowedHosts) {
+//   let browser;
+
+//   if (!process.env.BROWSERBASE_API_KEY) {
+//     throw new Error("BROWSERBASE_API_KEY is not configured");
+//   }
+
+//   try {
+
+//     const session = await browserbase.sessions.create({
+//       api_timeout: SESSION_API_TIMEOUT_SECONDS,
+//       browserSettings: {
+//         allowedDomains: [...allowedHosts],
+//         blockAds: true,
+//       },
+//     });
+
+//     console.log(`[SCRAPER] Browserbase session created: ${session.id}`);
+//     browser = await chromium.connectOverCDP(session.connectUrl);
+
+//     const context = browser.contexts()[0];
+//     if (!context) throw new Error("Browser context not found");
+
+//     const page = context.pages()[0] || (await context.newPage());
+//     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
+//     const publicHostChecks = new Map();
+//     await page.route("**/*", async (route) => {
+//       const request = route.request();
+//       let targetUrl;
+//       try {
+//         targetUrl = new URL(request.url());
+//       } catch {
+//         return route.abort();
+//       }
+
+//       if (["http:", "https:"].includes(targetUrl.protocol)) {
+//         const requestHostname = targetUrl.hostname.toLowerCase();
+//         if (!publicHostChecks.has(requestHostname)) {
+//           publicHostChecks.set(
+//             requestHostname,
+//             assertPublicUrl(targetUrl.href).then(() => true).catch(() => false)
+//           );
+//         }
+//         if (!(await publicHostChecks.get(requestHostname))) return route.abort();
+//       }
+
+//       if (
+//         request.isNavigationRequest() &&
+//         request.frame() === page.mainFrame() &&
+//         !allowedHosts.has(targetUrl.hostname.toLowerCase())
+//       ) {
+//         return route.abort();
+//       }
+//       return route.continue();
+//     });
+
+//     const origin = `${new URL(url).protocol}//${hostname}`;
+//     const rootUrl = new URL("/", origin).href;
+//     const firstPage = await scrapePage(page, rootUrl, allowedHosts, true);
+//     const crawledPages = [firstPage];
+//     const queuedUrls = new Set([rootUrl, firstPage.url]);
+//     const queue = [];
+
+//     // Seed the queue: the requested URL + sitemap-discovered URLs
+//     for (const candidate of [url, ...(await discoverSitemapUrls(page, origin, allowedHosts))]) {
+//       const normalizedUrl = normalizeCrawlUrl(candidate, origin, allowedHosts);
+//       if (normalizedUrl && !queuedUrls.has(normalizedUrl)) {
+//         queuedUrls.add(normalizedUrl);
+//         queue.push(normalizedUrl);
+//       }
+//     }
+
+//     // Also seed from the root page's internal links
+//     for (const internalUrl of firstPage.internalUrls) {
+//       const normalizedUrl = normalizeCrawlUrl(internalUrl, origin, allowedHosts);
+//       if (normalizedUrl && !queuedUrls.has(normalizedUrl)) {
+//         queuedUrls.add(normalizedUrl);
+//         queue.push(normalizedUrl);
+//       }
+//     }
+
+//     // Count ONLY successful pages toward the 10-page limit
+//     let successfulPages = 1;
+
+//     while (queue.length && successfulPages < MAX_CRAWL_PAGES) {
+//       const nextUrl = queue.shift();
+
+//       // Skip URLs we've already crawled
+//       if (crawledPages.some((p) => p.url === nextUrl)) continue;
+
+//       const result = await scrapePage(page, nextUrl, allowedHosts, false);
+
+//       // If the result redirected to an already-crawled URL, don't count it
+//       if (result.success && crawledPages.some((p) => p.url === result.url)) {
+//         queuedUrls.add(result.url);
+//         continue;
+//       }
+
+//       crawledPages.push(result);
+//       queuedUrls.add(result.url);
+
+//       // Failure doesn't count toward the 10-success target
+//       if (!result.success) continue;
+
+//       successfulPages++;
+
+//       // Enqueue new internal links discovered on this page
+//       for (const internalUrl of result.internalUrls) {
+//         const normalizedUrl = normalizeCrawlUrl(internalUrl, origin, allowedHosts);
+//         if (
+//           normalizedUrl &&
+//           !queuedUrls.has(normalizedUrl) &&
+//           queuedUrls.size < MAX_CRAWL_PAGES * 10
+//         ) {
+//           queuedUrls.add(normalizedUrl);
+//           queue.push(normalizedUrl);
+//         }
+//       }
+//     }
+
+//     const data = aggregateCrawledPages(crawledPages, url);
+//     console.log(
+//       `[SCRAPER] Crawled ${data.successfulPageCount}/${data.pageCount} pages on ${hostname} (limit: ${MAX_CRAWL_PAGES} successful)`
+//     );
+//     return { success: true, data };
+//   } finally {
+//     if (browser) {
+//       try {
+//         await browser.close();
+//         console.log("[SCRAPER] Browser session closed");
+//       } catch (error) {
+//         console.error("[SCRAPER] Browser close failed:", error.message);
+//       }
+//     }
+//   }
+// }
+
 async function scrapeOnce(url, hostname, allowedHosts) {
   let browser;
+  let session;
 
   if (!process.env.BROWSERBASE_API_KEY) {
     throw new Error("BROWSERBASE_API_KEY is not configured");
   }
 
   try {
-    const session = await browserbase.sessions.create({
+    console.log(`[SCRAPER] Creating Browserbase session for ${hostname}`);
+
+    session = await browserbase.sessions.create({
       api_timeout: SESSION_API_TIMEOUT_SECONDS,
       browserSettings: {
         allowedDomains: [...allowedHosts],
@@ -311,97 +451,160 @@ async function scrapeOnce(url, hostname, allowedHosts) {
     });
 
     console.log(`[SCRAPER] Browserbase session created: ${session.id}`);
+
     browser = await chromium.connectOverCDP(session.connectUrl);
 
     const context = browser.contexts()[0];
-    if (!context) throw new Error("Browser context not found");
 
-    const page = context.pages()[0] || (await context.newPage());
+    if (!context) {
+      throw new Error("Browser context not found");
+    }
+
+    const page = context.pages()[0] || await context.newPage();
+
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
+
+    // Cache public-host validation to avoid repeated DNS checks.
     const publicHostChecks = new Map();
+
     await page.route("**/*", async (route) => {
       const request = route.request();
       let targetUrl;
+
       try {
         targetUrl = new URL(request.url());
       } catch {
         return route.abort();
       }
 
-      if (["http:", "https:"].includes(targetUrl.protocol)) {
-        const requestHostname = targetUrl.hostname.toLowerCase();
-        if (!publicHostChecks.has(requestHostname)) {
-          publicHostChecks.set(
-            requestHostname,
-            assertPublicUrl(targetUrl.href).then(() => true).catch(() => false)
-          );
-        }
-        if (!(await publicHostChecks.get(requestHostname))) return route.abort();
+      if (!["http:", "https:"].includes(targetUrl.protocol)) {
+        return route.abort();
       }
 
+      const requestHostname = targetUrl.hostname.toLowerCase();
+
+      if (!publicHostChecks.has(requestHostname)) {
+        publicHostChecks.set(
+          requestHostname,
+          assertPublicUrl(targetUrl.href)
+            .then(() => true)
+            .catch(() => false)
+        );
+      }
+
+      const isPublic = await publicHostChecks.get(requestHostname);
+
+      if (!isPublic) {
+        return route.abort();
+      }
+
+      // Restrict top-level navigation to allowed hosts.
       if (
         request.isNavigationRequest() &&
         request.frame() === page.mainFrame() &&
-        !allowedHosts.has(targetUrl.hostname.toLowerCase())
+        !allowedHosts.has(requestHostname)
       ) {
         return route.abort();
       }
+
       return route.continue();
     });
 
     const origin = `${new URL(url).protocol}//${hostname}`;
     const rootUrl = new URL("/", origin).href;
-    const firstPage = await scrapePage(page, rootUrl, allowedHosts, true);
+
+    // Scrape homepage first.
+    const firstPage = await scrapePage(
+      page,
+      rootUrl,
+      allowedHosts,
+      true
+    );
+
     const crawledPages = [firstPage];
     const queuedUrls = new Set([rootUrl, firstPage.url]);
     const queue = [];
 
-    // Seed the queue: the requested URL + sitemap-discovered URLs
-    for (const candidate of [url, ...(await discoverSitemapUrls(page, origin, allowedHosts))]) {
-      const normalizedUrl = normalizeCrawlUrl(candidate, origin, allowedHosts);
+    // Discover sitemap URLs.
+    const sitemapUrls = await discoverSitemapUrls(
+      page,
+      origin,
+      allowedHosts
+    );
+
+    // Seed queue with requested URL and sitemap URLs.
+    for (const candidate of [url, ...sitemapUrls]) {
+      const normalizedUrl = normalizeCrawlUrl(
+        candidate,
+        origin,
+        allowedHosts
+      );
+
       if (normalizedUrl && !queuedUrls.has(normalizedUrl)) {
         queuedUrls.add(normalizedUrl);
         queue.push(normalizedUrl);
       }
     }
 
-    // Also seed from the root page's internal links
-    for (const internalUrl of firstPage.internalUrls) {
-      const normalizedUrl = normalizeCrawlUrl(internalUrl, origin, allowedHosts);
+    // Seed queue with homepage internal links.
+    for (const internalUrl of firstPage.internalUrls || []) {
+      const normalizedUrl = normalizeCrawlUrl(
+        internalUrl,
+        origin,
+        allowedHosts
+      );
+
       if (normalizedUrl && !queuedUrls.has(normalizedUrl)) {
         queuedUrls.add(normalizedUrl);
         queue.push(normalizedUrl);
       }
     }
 
-    // Count ONLY successful pages toward the 10-page limit
-    let successfulPages = 1;
+    // Count successful pages toward the crawl limit.
+    let successfulPages = firstPage.success ? 1 : 0;
 
-    while (queue.length && successfulPages < MAX_CRAWL_PAGES) {
+    while (
+      queue.length > 0 &&
+      successfulPages < MAX_CRAWL_PAGES
+    ) {
       const nextUrl = queue.shift();
 
-      // Skip URLs we've already crawled
-      if (crawledPages.some((p) => p.url === nextUrl)) continue;
+      // Skip already-crawled URLs.
+      if (crawledPages.some((page) => page.url === nextUrl)) {
+        continue;
+      }
 
-      const result = await scrapePage(page, nextUrl, allowedHosts, false);
+      const result = await scrapePage(
+        page,
+        nextUrl,
+        allowedHosts,
+        false
+      );
 
-      // If the result redirected to an already-crawled URL, don't count it
-      if (result.success && crawledPages.some((p) => p.url === result.url)) {
-        queuedUrls.add(result.url);
+      // Avoid duplicate pages caused by redirects.
+      if (
+        result.success &&
+        crawledPages.some((page) => page.url === result.url)
+      ) {
         continue;
       }
 
       crawledPages.push(result);
-      queuedUrls.add(result.url);
 
-      // Failure doesn't count toward the 10-success target
-      if (!result.success) continue;
+      if (!result.success) {
+        continue;
+      }
 
       successfulPages++;
 
-      // Enqueue new internal links discovered on this page
-      for (const internalUrl of result.internalUrls) {
-        const normalizedUrl = normalizeCrawlUrl(internalUrl, origin, allowedHosts);
+      // Discover additional internal links.
+      for (const internalUrl of result.internalUrls || []) {
+        const normalizedUrl = normalizeCrawlUrl(
+          internalUrl,
+          origin,
+          allowedHosts
+        );
+
         if (
           normalizedUrl &&
           !queuedUrls.has(normalizedUrl) &&
@@ -414,21 +617,53 @@ async function scrapeOnce(url, hostname, allowedHosts) {
     }
 
     const data = aggregateCrawledPages(crawledPages, url);
+
     console.log(
       `[SCRAPER] Crawled ${data.successfulPageCount}/${data.pageCount} pages on ${hostname} (limit: ${MAX_CRAWL_PAGES} successful)`
     );
-    return { success: true, data };
+
+    return {
+      success: true,
+      data,
+    };
+  } catch (error) {
+    console.error(
+      `[SCRAPER] Scraping failed for ${hostname}:`,
+      error.message
+    );
+
+    throw error;
   } finally {
     if (browser) {
       try {
         await browser.close();
-        console.log("[SCRAPER] Browser session closed");
+        console.log("[SCRAPER] Browser connection closed");
       } catch (error) {
-        console.error("[SCRAPER] Browser close failed:", error.message);
+        console.error(
+          "[SCRAPER] Browser close failed:",
+          error.message
+        );
+      }
+    }
+
+    // Explicitly close the Browserbase session as well.
+    if (session?.id) {
+      try {
+        await browserbase.sessions.update(session.id, {
+          status: "REQUEST_RELEASE",
+        });
+
+        console.log(`[SCRAPER] Browserbase session released: ${session.id}`);
+      } catch (error) {
+        console.error(
+          "[SCRAPER] Browserbase session release failed:",
+          error.message
+        );
       }
     }
   }
 }
+
 
 async function scrapePage(page, url, allowedHosts, required) {
   try {
