@@ -28,6 +28,22 @@ const userSchema = new mongoose.Schema(
       default: "free",
     },
 
+    subscriptionStatus: {
+      type: String,
+      enum: ["free", "active", "expired"],
+      default: "free",
+    },
+
+    subscriptionStartedAt: {
+      type: Date,
+      default: null,
+    },
+
+    subscriptionExpiresAt: {
+      type: Date,
+      default: null,
+    },
+
     analysisCount: {
       type: Number,
       default: 0,
@@ -43,6 +59,8 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+userSchema.index({ subscriptionStatus: 1, subscriptionExpiresAt: 1 });
 
 const User = mongoose.model("User", userSchema);
 

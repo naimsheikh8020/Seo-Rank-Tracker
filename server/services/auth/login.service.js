@@ -50,6 +50,8 @@ const loginService = async ({ email, password }) => {
       name: user.name,
       email: user.email,
       plan: user.plan,
+      subscriptionStatus: user.subscriptionStatus,
+      subscriptionExpiresAt: user.subscriptionExpiresAt,
     },
     tokens: {
       accessToken,

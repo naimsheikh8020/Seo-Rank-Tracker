@@ -64,7 +64,7 @@ const resetPasswordService = async ({ email, otp, password }) => {
           expiresAt: { $gt: new Date() },
         },
         { $set: { usedAt: new Date() } },
-        { new: false, session: mongoSession }
+        { returnDocument: "before", session: mongoSession }
       );
 
       if (!claimedRecord) {

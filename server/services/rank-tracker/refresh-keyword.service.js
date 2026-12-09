@@ -7,7 +7,7 @@ export async function refreshKeywordService(userId, keywordId) {
   const tracking = await KeywordTracking.findOneAndUpdate(
     { _id: keywordId, userId, status: { $ne: "checking" } },
     { $set: { status: "checking" } },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!tracking) {

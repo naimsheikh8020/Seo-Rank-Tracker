@@ -4,6 +4,8 @@ export interface User {
   name: string;
   email: string;
   plan: "free" | "pro";
+  subscriptionStatus?: "free" | "active" | "expired";
+  subscriptionExpiresAt?: string | null;
 }
 
 export interface ApiResponse<T = undefined> {

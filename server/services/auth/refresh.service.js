@@ -32,7 +32,7 @@ const refreshService = async (currentRefreshToken) => {
             $set: { revokedAt: now },
           },
           {
-            new: false,
+            returnDocument: "before",
             session: mongoSession,
           }
         );

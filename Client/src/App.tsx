@@ -1,5 +1,4 @@
 import { Routes, Route, useLocation } from "react-router-dom";
-// import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -9,10 +8,12 @@ import Report from "./pages/Report";
 import History from "./pages/History";
 import RankTracker from "./pages/RankTracker";
 import RankDetail from "./pages/RankDetail";
+import PaymentResult from "./pages/PaymentResult";
 import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar/Navbar";
 import GuestRoute from "./components/GuestRoute";
 import useAuth from "./hooks/auth/use-auth";
+
 export default function App() {
     const location = useLocation();
 
@@ -25,10 +26,12 @@ export default function App() {
             {!hideNavbar && <Navbar />}
             <Routes>
                 <Route path="/" element={<Home />} />
+
                 <Route element={<GuestRoute />}>
                     <Route path="/login" element={<Login state="login" />} />
                     <Route path="/register" element={<Login state="register" />} />
                 </Route>
+
                 <Route element={<ProtectedRoute />}>
                     <Route path="/dashboard" element={<Dashboard />} />
                     <Route path="/analyze" element={<Analyze />} />
@@ -36,7 +39,14 @@ export default function App() {
                     <Route path="/history" element={<History />} />
                     <Route path="/rank-tracker" element={<RankTracker />} />
                     <Route path="/rank/:id" element={<RankDetail />} />
+                    {/* <Route path="/pricing" element={<Pricing />} /> */}
                 </Route>
+
+                {/* Payment result pages — PUBLIC (SSLCommerz redirects here) */}
+                <Route path="/payment/success" element={<PaymentResult />} />
+                <Route path="/payment/fail" element={<PaymentResult />} />
+                <Route path="/payment/cancel" element={<PaymentResult />} />
+                <Route path="/payment/pending" element={<PaymentResult />} />
             </Routes>
         </>
     );
