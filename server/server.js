@@ -18,10 +18,12 @@ import globalErrorHandler from "./middleware/error.middleware.js";
 import { startRankTrackingCron } from "./cron/rank-tracking.cron.js";
 import { startPaymentCron } from "./cron/payment.cron.js";
 import { initializePaymentInfrastructure } from "./services/payment.service.js";
+import normalizeOrigin from "./utils/normalize-origin.js";
 
 const app = express();
 app.set("trust proxy", 1);   // ← ADD: needed for Render/HTTPS
 const PORT = process.env.PORT || 5000;
+const frontendOrigin = normalizeOrigin(process.env.FRONTEND_URL);
 
 // Security headers
 app.use(helmet());
@@ -29,7 +31,7 @@ app.use(helmet());
 // CORS
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL,
+    origin: frontendOrigin,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Content-Type", "X-CSRF-Token", "Idempotency-Key"],

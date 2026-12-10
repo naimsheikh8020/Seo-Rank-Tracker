@@ -1,7 +1,9 @@
 
+import normalizeOrigin from "../utils/normalize-origin.js";
+
 const verifyOrigin = (req, res, next) => {
   const origin = req.get("origin");
-  const allowedOrigin = process.env.FRONTEND_URL;
+  const allowedOrigin = normalizeOrigin(process.env.FRONTEND_URL);
 
   // Browser requests with an Origin header must match your frontend.
   if (origin && origin !== allowedOrigin) {
