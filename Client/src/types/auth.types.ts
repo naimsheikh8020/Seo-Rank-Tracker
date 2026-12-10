@@ -1,4 +1,3 @@
-
 export interface User {
   id: string;
   name: string;
@@ -6,6 +5,10 @@ export interface User {
   plan: "free" | "pro";
   subscriptionStatus?: "free" | "active" | "expired";
   subscriptionExpiresAt?: string | null;
+  
+  // 👇 Add these two fields
+  analysisCount: number;
+  lastAnalysisDate?: string | null;
 }
 
 export interface ApiResponse<T = undefined> {

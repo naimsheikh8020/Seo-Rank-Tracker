@@ -1,5 +1,6 @@
 
 import mongoose from "mongoose";
+import User from "../models/user.model.js";
 import Analysis from "../models/Analysis.js";
 
 export const getDashboardService = async (userId) => {
@@ -10,14 +11,10 @@ export const getDashboardService = async (userId) => {
 
   const objectUserId = new mongoose.Types.ObjectId(userId);
 
-  // Get start of today
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   const [
     totalScans,
     scoreResult,
-    scansToday,
+    user,
     recentActivity,
   ] = await Promise.all([
     // Total scans for user
@@ -43,13 +40,9 @@ export const getDashboardService = async (userId) => {
       },
     ]),
 
-    // Scans created today
-    Analysis.countDocuments({
-      userId: objectUserId,
-      createdAt: {
-        $gte: today,
-      },
-    }),
+    User.findById(objectUserId)
+      .select("plan subscriptionStatus analysisCount")
+      .lean(),
 
     // Latest 6 analyses
     Analysis.find({
@@ -61,15 +54,19 @@ export const getDashboardService = async (userId) => {
       .lean(),
   ]);
 
-  // Daily scan limit (dummy for now)
-  const dailyLimit = 5;
+  if (!user) {
+    throw new Error("User not found");
+  }
+
+  const isPro = user.plan === "pro" && user.subscriptionStatus === "active";
+  const scanLimit = isPro ? 50 : 1;
 
   return {
     totalScans,
 
     avgScore: Math.round(scoreResult[0]?.avgScore ?? 0),
 
-    scansLeftToday: Math.max(dailyLimit - scansToday, 0),
+    scansLeftToday: Math.max(scanLimit - (user.analysisCount || 0), 0),
 
     recentActivity,
   };

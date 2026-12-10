@@ -1,12 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle, Loader2 } from "lucide-react";
+import axios from "axios";
+import toast from "react-hot-toast";
 import useAuthStore from "../../stores/auth.store";
 import { useInitiatePayment } from "../../hooks/payment/useInitiatePayment";
 import { generateIdempotencyKey } from "../../lib/idempotency";
 import { useUsdToBdt } from "../../hooks/payment/useUsdToBdt";
 
 type Currency = "BDT" | "USD";
+
+interface PaymentErrorResponse {
+    message?: string;
+}
 
 const USD_PRICE = 9;
 
@@ -15,7 +21,7 @@ export default function Pricing() {
     const { mutate: initiatePayment, isPending } = useInitiatePayment();
     const { rate: usdToBdt, loading: rateLoading } = useUsdToBdt();
 
-    const [idempotencyKey] = useState(() => generateIdempotencyKey());
+    const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
     const [currency, setCurrency] = useState<Currency>("USD");
 
     const isPro = user?.plan === "pro";
@@ -45,7 +51,18 @@ export default function Pricing() {
             window.location.href = "/login";
             return;
         }
-        initiatePayment({ plan: "pro", idempotencyKey });
+        initiatePayment(
+            { plan: "pro", idempotencyKey },
+            {
+                onError: (error) => {
+                    setIdempotencyKey(generateIdempotencyKey());
+                    const message = axios.isAxiosError<PaymentErrorResponse>(error)
+                        ? error.response?.data?.message
+                        : undefined;
+                    toast.error(message || "Unable to start payment. Please try again.");
+                },
+            }
+        );
     };
 
     return (

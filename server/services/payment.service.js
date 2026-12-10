@@ -26,6 +26,7 @@ const MAX_RECONCILE_BATCH = 50;
 function gatewayConfig() {
   const storeId = process.env.SSLCOMMERZ_STORE_ID;
   const storePassword = process.env.SSLCOMMERZ_STORE_PASSWD;
+
   if (!storeId || !storePassword) {
     throw new PaymentError(
       "gateway_unavailable",
@@ -47,14 +48,19 @@ function gatewayConfig() {
 async function gatewayRequest(path, parameters, method = "GET") {
   const config = gatewayConfig();
   const url = new URL(path, config.baseUrl);
+
   const values = new URLSearchParams({
     ...parameters,
     store_id: config.storeId,
     store_passwd: config.storePassword,
     format: "json",
   });
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    GATEWAY_TIMEOUT_MS
+  );
 
   try {
     const response = await fetch(
@@ -70,25 +76,29 @@ async function gatewayRequest(path, parameters, method = "GET") {
       }
     );
 
+    const responseText = await response.text();
+
+    console.error("[SSLCommerz] Gateway response:", {
+      endpoint: path,
+      method,
+      status: response.status,
+      ok: response.ok,
+      body: responseText.slice(0, 1500),
+    });
+
     if (!response.ok) {
       throw new PaymentError(
         "gateway_unavailable",
-        "SSLCommerz is temporarily unavailable.",
+        `SSLCommerz returned HTTP ${response.status}.`,
         { statusCode: 503, retryable: true }
       );
     }
 
     let result;
+
     try {
-      result = await response.json();
-    } catch (error) {
-      if (error?.name === "AbortError") {
-        throw new PaymentError(
-          "gateway_timeout",
-          "SSLCommerz validation timed out.",
-          { statusCode: 503, retryable: true }
-        );
-      }
+      result = JSON.parse(responseText);
+    } catch {
       throw new PaymentError(
         "gateway_invalid_response",
         "SSLCommerz returned an unreadable response.",
@@ -103,14 +113,24 @@ async function gatewayRequest(path, parameters, method = "GET") {
         { statusCode: 503, retryable: true }
       );
     }
+
     return result;
   } catch (error) {
+    console.error("[SSLCommerz] Request failed:", {
+      endpoint: path,
+      errorName: error?.name,
+      errorMessage: error?.message,
+      cause: error?.cause?.message,
+    });
+
     if (error instanceof PaymentError) throw error;
 
     throw new PaymentError(
-      error?.name === "AbortError" ? "gateway_timeout" : "gateway_unavailable",
       error?.name === "AbortError"
-        ? "SSLCommerz validation timed out."
+        ? "gateway_timeout"
+        : "gateway_unavailable",
+      error?.name === "AbortError"
+        ? "SSLCommerz request timed out."
         : "SSLCommerz is temporarily unavailable.",
       { statusCode: 503, retryable: true }
     );
@@ -358,6 +378,13 @@ function idempotentPaymentResult(payment, plan) {
       tran_id: payment.tran_id,
     };
   }
+  // Allow retry after a failed initialization: reuse the same payment record.
+  if (
+    payment.initializationStatus === "failed" &&
+    payment.status === "pending"
+  ) {
+    return null; // caller will re-run initialization on this record
+  }
   throw paymentConflict(
     "A payment request with this idempotency key already exists."
   );
@@ -387,36 +414,53 @@ export async function initiatePayment(user, plan = "pro", idempotencyKey) {
   }
   idempotencyKey = idempotencyKey.trim();
 
-  const existing = await findExistingIdempotentPayment(
+  let payment = await findExistingIdempotentPayment(
     user._id,
     idempotencyKey
   );
-  if (existing) return idempotentPaymentResult(existing, plan);
 
-  const tran_id = `TXN_${crypto.randomUUID().replaceAll("-", "").slice(0, 26)}`;
-  let payment;
-  try {
-    payment = await Payment.create({
-      userId: user._id,
-      tran_id,
-      amountPaisa: price.amountPaisa,
-      amount: price.amountPaisa / 100,
-      currency: price.currency,
-      plan,
-      idempotencyKey,
-      status: "pending",
-      initializationStatus: "initializing",
-    });
-  } catch (error) {
-    if (error?.code === 11000) {
-      const duplicate = await findExistingIdempotentPayment(
-        user._id,
-        idempotencyKey
-      );
-      if (duplicate) return idempotentPaymentResult(duplicate, plan);
+  if (payment) {
+    const reusable = idempotentPaymentResult(payment, plan);
+    if (reusable) return reusable;
+    // reset for retry
+    payment.initializationStatus = "initializing";
+    payment.failureReason = null;
+    payment.gatewayPageURL = undefined;
+    payment.gatewaySessionKey = undefined;
+    await payment.save();
+  } else {
+    const tran_id = `TXN_${crypto
+      .randomUUID()
+      .replaceAll("-", "")
+      .slice(0, 26)}`;
+    try {
+      payment = await Payment.create({
+        userId: user._id,
+        tran_id,
+        amountPaisa: price.amountPaisa,
+        amount: price.amountPaisa / 100,
+        currency: price.currency,
+        plan,
+        idempotencyKey,
+        status: "pending",
+        initializationStatus: "initializing",
+      });
+    } catch (error) {
+      if (error?.code === 11000) {
+        const duplicate = await findExistingIdempotentPayment(
+          user._id,
+          idempotencyKey
+        );
+        if (duplicate) {
+          const reusable = idempotentPaymentResult(duplicate, plan);
+          if (reusable) return reusable;
+        }
+      }
+      throw error;
     }
-    throw error;
   }
+
+  const tran_id = payment.tran_id;
 
   const backendBase = process.env.BACKEND_URL || "http://localhost:5000";
   const customerName =

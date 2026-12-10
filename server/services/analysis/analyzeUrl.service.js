@@ -1,14 +1,20 @@
 import Analysis from "../../models/Analysis.js";
+import User from "../../models/user.model.js";
 import { analyzeSeoData } from "./geminiService.js";
 import { assertPublicUrl, scrapeUrl } from "./scraperService.js";
 
-// Normalize URL
+// Normalize URL - BULLETPROOF VERSION
 const normalizeUrl = (url) => {
-  const input = url.trim();
+  if (!url || typeof url !== "string") {
+    throw new Error("URL is required");
+  }
 
-  const parsedUrl = new URL(
-    /^https?:\/\//i.test(input) ? input : `https://${input}`
-  );
+  // 1. Trim whitespace and remove any accidental duplicates like "https://https://"
+  let input = url.trim().toLowerCase();
+  input = input.replace(/^(https?:\/\/)+/i, "");
+
+  // 2. Rebuild the URL safely
+  const parsedUrl = new URL(`https://${input}`);
 
   if (!["http:", "https:"].includes(parsedUrl.protocol)) {
     throw new Error("Only HTTP and HTTPS URLs are allowed");
@@ -77,8 +83,18 @@ const processAnalysis = async (analysisId) => {
     }));
 
     analysis.keywords = (aiData.keywords ?? []).slice(0, 50);
-    analysis.issues = aiData.issues ?? [];
-    analysis.priorityActions = aiData.priorityActions ?? [];   // ← NEW
+    
+    // Map issues explicitly to ensure suggestions are saved
+    analysis.issues = (aiData.issues ?? []).map((issue) => ({
+      severity: issue.severity,
+      category: issue.category,
+      message: issue.message,
+      recommendation: issue.recommendation,
+      affectedPages: issue.affectedPages ?? [],
+      suggestions: issue.suggestions ?? [],
+    }));
+
+    analysis.priorityActions = aiData.priorityActions ?? [];
 
     analysis.loadTime = scrapedData.loadTime ?? 0;
     analysis.pageSize = scrapedData.pageSize ?? 0;
@@ -118,12 +134,53 @@ export const analyzeUrlService = async (userId, url) => {
   try {
     normalizedUrl = normalizeUrl(url);
     await assertPublicUrl(normalizedUrl);
-  } catch {
-    const error = new Error("Invalid or publicly inaccessible URL");
-    error.statusCode = 400;
+  } catch (error) {
+    // 👇 ADDED THIS LOG so you can see the exact reason in your terminal
+    console.log("[ANALYSIS SERVICE] URL validation failed. Reason:", error.message);
+    
+    const err = new Error("Invalid or publicly inaccessible URL");
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    const error = new Error("User not found");
+    error.statusCode = 404;
     throw error;
   }
 
+  const now = new Date();
+  const isPro = user.plan === "pro" && user.subscriptionStatus === "active";
+
+  // 1. Check Limits
+  if (isPro) {
+    if (user.analysisCount >= 50) {
+      const error = new Error("You have reached your limit of 50 scans this month.");
+      error.statusCode = 403;
+      throw error;
+    }
+  } else {
+    if (user.analysisCount >= 1) {
+      const error = new Error("Free users are limited to 1 lifetime scan. Please upgrade.");
+      error.statusCode = 403;
+      throw error;
+    }
+  }
+
+  // 2. Deduct Scan ATOMICALLY (Guarantees the DB updates)
+  const updatedUser = await User.findByIdAndUpdate(
+    userId,
+    { 
+      $inc: { analysisCount: 1 }, 
+      $set: { lastAnalysisDate: now } 
+    },
+    { new: true } // Returns the updated document
+  );
+
+  console.log(`[QUOTA] User ${updatedUser?.email} used a scan. Total used now: ${updatedUser?.analysisCount}`);
+
+  // 3. Create Analysis
   const analysis = await Analysis.create({
     userId,
     url: normalizedUrl,
