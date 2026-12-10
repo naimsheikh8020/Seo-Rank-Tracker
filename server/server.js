@@ -13,7 +13,6 @@ import analysisRoutes from "./routes/analysis.routes.js";
 import dashboardRoutes from "./routes/dashboard.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 
-import csrfSessionMiddleware from "./middleware/csrf-session.middleware.js";
 import globalErrorHandler from "./middleware/error.middleware.js";
 import { startRankTrackingCron } from "./cron/rank-tracking.cron.js";
 import { startPaymentCron } from "./cron/payment.cron.js";
@@ -42,9 +41,6 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-
-// Create the session identifier before payment routes; only initiation uses CSRF.
-app.use(csrfSessionMiddleware);
 
 // Callback routes are public; payment initiation applies CSRF protection itself.
 app.use("/api/payment", paymentRoutes);

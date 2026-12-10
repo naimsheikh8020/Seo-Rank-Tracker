@@ -21,6 +21,7 @@ import resetPasswordSchema from "../validators/auth/reset-password.validator.js"
 import validate from "../middleware/validate.middleware.js";
 import verifyOrigin from "../middleware/verify-origin.middleware.js";
 import { doubleCsrfProtection } from "../middleware/csrf.middleware.js";
+import csrfSessionMiddleware from "../middleware/csrf-session.middleware.js";
 import authRateLimit from "../middleware/auth-rate-limit.middleware.js";
 import authMiddleware from "../middleware/auth.middleware.js";
 import meController from "../controllers/auth/me.controller.js";
@@ -28,7 +29,7 @@ import meController from "../controllers/auth/me.controller.js";
 const router = express.Router();
 
 // Get CSRF token
-router.get("/csrf-token", csrfController);
+router.get("/csrf-token", csrfSessionMiddleware, csrfController);
 
 // Register
 router.post(
