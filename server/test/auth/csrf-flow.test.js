@@ -138,7 +138,9 @@ test("CSRF token is accepted only with its matching cookie and session", () => {
 
 test("development cookies remain usable on localhost", () => {
   const previous = process.env.NODE_ENV;
+  const previousFrontendUrl = process.env.FRONTEND_URL;
   process.env.NODE_ENV = "development";
+  delete process.env.FRONTEND_URL;
 
   try {
     assert.deepEqual(getCookieOptions("/api/auth"), {
@@ -150,6 +152,29 @@ test("development cookies remain usable on localhost", () => {
   } finally {
     if (previous === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previous;
+    if (previousFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = previousFrontendUrl;
+  }
+});
+
+test("HTTPS frontend uses cross-site cookies without production NODE_ENV", () => {
+  const previous = process.env.NODE_ENV;
+  const previousFrontendUrl = process.env.FRONTEND_URL;
+  delete process.env.NODE_ENV;
+  process.env.FRONTEND_URL = "https://rank-pilot.example";
+
+  try {
+    assert.deepEqual(getCookieOptions(), {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+      path: "/",
+    });
+  } finally {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+    if (previousFrontendUrl === undefined) delete process.env.FRONTEND_URL;
+    else process.env.FRONTEND_URL = previousFrontendUrl;
   }
 });
 
