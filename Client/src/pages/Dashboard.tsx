@@ -135,7 +135,7 @@ export default function Dashboard() {
                                 <div>
                                     <p className="text-2xl font-bold text-foreground">{scansLeft}</p>
                                     <p className="text-xs text-muted-foreground">
-                                        {isPro ? "Scans Left (Monthly)" : "Lifetime Scan Left"}
+                                        {isPro ? "Scans Left (Monthly)" : "Scan Left"}
                                     </p>
                                 </div>
                             </div>
