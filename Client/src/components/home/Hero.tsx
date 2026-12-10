@@ -77,7 +77,7 @@ export default function Hero() {
             </form>
 
             <p className="text-muted-foreground text-sm mt-6">
-                Free — No credit card required • 5 analyses per day
+                Free — No credit card required • 1 analysis 
             </p>
 
             <div className="absolute bottom-0 left-0 w-full overflow-hidden pointer-events-none -z-1">

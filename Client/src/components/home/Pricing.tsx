@@ -151,7 +151,7 @@ export default function Pricing() {
                         </div>
                         <p className="text-xs text-muted-foreground mb-6">{conversionNote}</p>
                         <ul className="space-y-3 mb-8 flex-1">
-                            {["Unlimited analyses", "Priority processing", "Competitor analysis", "Historical tracking", "API access", "Email reports"].map((item) => (
+                            {["50 analyses", "Priority processing", "Competitor analysis", "Historical tracking", "Email reports"].map((item) => (
                                 <li key={item} className="flex items-center gap-2 text-sm text-muted-foreground">
                                     <CheckCircle size={16} className="text-primary shrink-0" />
                                     {item}
