@@ -13,6 +13,7 @@ import { Toaster } from "react-hot-toast";
 import Navbar from "./components/Navbar/Navbar";
 import GuestRoute from "./components/GuestRoute";
 import useAuth from "./hooks/auth/use-auth";
+import Pricing from "./components/home/Pricing";
 
 export default function App() {
     const location = useLocation();
@@ -39,7 +40,7 @@ export default function App() {
                     <Route path="/history" element={<History />} />
                     <Route path="/rank-tracker" element={<RankTracker />} />
                     <Route path="/rank/:id" element={<RankDetail />} />
-                    {/* <Route path="/pricing" element={<Pricing />} /> */}
+                    <Route path="/pricing" element={<Pricing />} />
                 </Route>
 
                 {/* Payment result pages — PUBLIC (SSLCommerz redirects here) */}
