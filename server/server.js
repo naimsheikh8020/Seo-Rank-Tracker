@@ -32,8 +32,12 @@ app.use(
   cors({
     origin: frontendOrigin,
     credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "X-CSRF-Token",
+      "Idempotency-Key",
+    ],
   })
 );
 
