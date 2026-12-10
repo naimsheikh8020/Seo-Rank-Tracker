@@ -7,7 +7,14 @@ import axios, {
 import useAuthStore from "../stores/auth.store";
 import queryClient from "./query-client";
 
-const API_URL = import.meta.env.VITE_API_URL;
+const configuredApiUrl = import.meta.env.VITE_API_URL?.replace(/\/+$/, "");
+if (!configuredApiUrl) {
+  throw new Error("VITE_API_URL must be configured.");
+}
+
+const API_URL = configuredApiUrl.endsWith("/api")
+  ? configuredApiUrl
+  : `${configuredApiUrl}/api`;
 
 const api = axios.create({
   baseURL: API_URL,
