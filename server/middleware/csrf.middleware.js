@@ -50,6 +50,9 @@
 // export { generateCsrfToken, doubleCsrfProtection };
 
 import { doubleCsrf } from "csrf-csrf";
+import getCookieOptions, {
+  CSRF_COOKIE_MAX_AGE_MS,
+} from "../utils/cookie-options.js";
 
 const {
   generateCsrfToken,
@@ -63,15 +66,13 @@ const {
     return process.env.CSRF_SECRET;
   },
 
-  getSessionIdentifier: (req) => req.cookies.csrfSession,
+  getSessionIdentifier: (req) => req.cookies?.csrfSession ?? "",
 
   cookieName: "csrfToken",
 
   cookieOptions: {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    path: "/",
+    ...getCookieOptions(),
+    maxAge: CSRF_COOKIE_MAX_AGE_MS,
   },
 
   getCsrfTokenFromRequest: (req) =>

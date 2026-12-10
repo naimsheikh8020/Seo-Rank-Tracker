@@ -74,21 +74,39 @@ const getCsrfToken = async (): Promise<string> => {
   return csrfPromise;
 };
 
+const isInvalidCsrfError = (error: unknown): boolean =>
+  axios.isAxiosError<{ message?: string }>(error) &&
+  error.response?.status === 403 &&
+  error.response.data?.message === "invalid csrf token";
+
+const postRefreshWithCsrf = async (): Promise<void> => {
+  const postRefresh = async () => {
+    const token = await getCsrfToken();
+
+    await authApi.post(
+      "/auth/refresh",
+      {},
+      {
+        headers: {
+          "X-CSRF-Token": token,
+        },
+      }
+    );
+  };
+
+  try {
+    await postRefresh();
+  } catch (error) {
+    if (!isInvalidCsrfError(error)) throw error;
+
+    csrfToken = null;
+    await postRefresh();
+  }
+};
+
 const refreshAccessToken = async (): Promise<void> => {
   if (!refreshPromise) {
-    refreshPromise = (async () => {
-      const token = await getCsrfToken();
-
-      await authApi.post(
-        "/auth/refresh",
-        {},
-        {
-          headers: {
-            "X-CSRF-Token": token,
-          },
-        }
-      );
-    })().finally(() => {
+    refreshPromise = postRefreshWithCsrf().finally(() => {
       refreshPromise = null;
     });
   }
@@ -114,10 +132,37 @@ api.interceptors.response.use(
 
   async (error) => {
     const originalRequest = error.config as
-      | (InternalAxiosRequestConfig & { _retry?: boolean })
+      | (InternalAxiosRequestConfig & {
+          _retry?: boolean;
+          _csrfRetry?: boolean;
+        })
       | undefined;
 
-    if (!originalRequest || error.response?.status !== 401) {
+    if (!originalRequest) {
+      return Promise.reject(error);
+    }
+
+    if (isInvalidCsrfError(error) && !originalRequest._csrfRetry) {
+      originalRequest._csrfRetry = true;
+      csrfToken = null;
+
+      try {
+        const token = await getCsrfToken();
+        originalRequest.headers = AxiosHeaders.from(originalRequest.headers);
+        originalRequest.headers.set("X-CSRF-Token", token);
+        return api(originalRequest).catch((retryError) => {
+          if (isInvalidCsrfError(retryError)) {
+            csrfToken = null;
+          }
+          return Promise.reject(retryError);
+        });
+      } catch (csrfError) {
+        csrfToken = null;
+        return Promise.reject(csrfError);
+      }
+    }
+
+    if (error.response?.status !== 401) {
       return Promise.reject(error);
     }
 
@@ -140,13 +185,20 @@ api.interceptors.response.use(
       // Retry the original request with the new access cookie.
       return api(originalRequest);
     } catch (refreshError) {
-      csrfToken = null;
+      if (isInvalidCsrfError(refreshError)) {
+        csrfToken = null;
+      }
 
-      useAuthStore.getState().clearUser();
+      const refreshWasRejected =
+        axios.isAxiosError(refreshError) &&
+        refreshError.response?.status === 401;
+      if (refreshWasRejected) {
+        useAuthStore.getState().clearUser();
 
-      // Guest initialization should not clear unrelated application queries.
-      if (!isCurrentUserRequest) {
-        queryClient.clear();
+        // Guest initialization should not clear unrelated application queries.
+        if (!isCurrentUserRequest) {
+          queryClient.clear();
+        }
       }
 
       return Promise.reject(refreshError);

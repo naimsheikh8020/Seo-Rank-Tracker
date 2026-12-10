@@ -10,10 +10,9 @@ const useLogout = () => {
     mutationFn: logoutApi,
 
     onSuccess: () => {
-      // Clear authenticated user
+      queryClient.clear();
       useAuthStore.getState().clearUser();
 
-      // Keep the active auth query in a fresh guest state after logout.
       queryClient.setQueryData(["auth", "me"], null);
     },
   });

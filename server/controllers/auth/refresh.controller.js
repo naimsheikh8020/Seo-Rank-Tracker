@@ -1,5 +1,6 @@
 import refreshService from "../../services/auth/refresh.service.js";
 import setAuthCookies from "../../utils/set-auth-cookies.js";
+import getCookieOptions from "../../utils/cookie-options.js";
 
 const refreshController = async (req, res, next) => {
   try {
@@ -13,20 +14,12 @@ const refreshController = async (req, res, next) => {
     });
   } catch (error) {
     if (error?.statusCode === 401) {
-      const cookieOptions = {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-      };
-
       res.clearCookie("accessToken", {
-        ...cookieOptions,
-        path: "/",
+        ...getCookieOptions(),
       });
 
       res.clearCookie("refreshToken", {
-        ...cookieOptions,
-        path: "/api/auth",
+        ...getCookieOptions("/api/auth"),
       });
     }
 
